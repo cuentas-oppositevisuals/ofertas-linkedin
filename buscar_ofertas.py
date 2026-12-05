@@ -26,7 +26,7 @@ ARCHIVO_LOG = CARPETA / "ultima_ejecucion.log"
 UBICACION = "Buenos Aires, Argentina"
 DIAS = 14
 PAGINAS_POR_BUSQUEDA = 4          # 10 ofertas por pagina
-HORAS_ENTRE_ACTUALIZACIONES = 4
+HORAS_ENTRE_ACTUALIZACIONES = 2
 
 # Busquedas que se lanzan en LinkedIn
 BUSQUEDAS = [
