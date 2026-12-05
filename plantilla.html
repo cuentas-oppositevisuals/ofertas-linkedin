@@ -72,6 +72,12 @@
   .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .tabs small { display: block; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
+  .desplegable { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+  .desplegable summary { cursor: pointer; padding: 10px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .desplegable fieldset { display: block; margin: 0; padding: 0 12px 6px; }
+  .desplegable .zona { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 11px 0; background: transparent; }
+  .desplegable .zona small { margin-left: auto; }
+  .desplegable .zona:has(input:checked) { border-color: var(--line); }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -143,7 +149,10 @@
     <label class="chk"><input type="checkbox" id="sin-ingles" checked> Ocultar las que están en inglés o lo piden</label>
   </div>
 
-  <fieldset id="zonas"><legend>Zonas (podés marcar varias)</legend></fieldset>
+  <details class="desplegable" id="menu-zonas">
+    <summary id="resumen-zonas">Zonas</summary>
+    <fieldset id="zonas" aria-label="Zonas (podés marcar varias)"></fieldset>
+  </details>
 
   <div class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="pendientes">Por mandar<small></small></button>
@@ -325,12 +334,15 @@ function pintar() {
   const zonas = marcadas();
   const vigentes = D.ofertas.filter(o => !descartadas[o.id]);
   const base = vigentes.filter(o => o.puntos >= min && conInglesOk(o));
+  const elegidas = ZONAS.filter(([z]) => zonas.includes(z)).map(([, n]) => n.split(" (")[0]);
+  $("resumen-zonas").textContent = "Zonas: " + (!elegidas.length ? "ninguna"
+    : elegidas.length === ZONAS.length ? "todas" : elegidas.join(", "));
   for (const c of document.querySelectorAll("#zonas input"))
     c.parentNode.querySelector("small").textContent = base.filter(o => o.zona === c.value).length;
   $("n-encajan").textContent = vigentes.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
   const estado = pestana;
   // Los filtros de zona, encaje e idioma solo tienen sentido en "Por mandar"
-  for (const x of [$("nivel"), $("zonas"), $("solo-nuevas").parentNode, $("sin-ingles").parentNode])
+  for (const x of [$("nivel"), $("menu-zonas"), $("solo-nuevas").parentNode, $("sin-ingles").parentNode])
     x.hidden = estado !== "pendientes";
   $("orden").hidden = estado !== "pendientes";
   const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
@@ -423,6 +435,10 @@ if (!D) {
   leerDescartadas();
   armarZonas();
   tictac();
+  // el desplegable de zonas se cierra al tocar afuera
+  document.addEventListener("click", e => {
+    if (!$("menu-zonas").contains(e.target)) $("menu-zonas").open = false;
+  });
   for (const b of document.querySelectorAll(".tabs button"))
     b.addEventListener("click", () => elegir(b.dataset.tab));
   $("bajar").addEventListener("click", bajarRegistro);
