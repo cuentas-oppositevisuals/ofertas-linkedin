@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from filtros import idioma, normalizar, zona
@@ -163,6 +163,17 @@ def puntuar(titulo):
     return max((p for term, p in TERMINOS.items() if term in t), default=0)
 
 
+def proxima_publicacion(inicio):
+    """Hora estimada en que la web muestra datos nuevos: proximo horario
+    programado en GitHub (minuto 17 de las horas pares UTC) mas lo que tardo esta vez."""
+    fin = datetime.now(timezone.utc)
+    turno = fin.replace(minute=17, second=0, microsecond=0,
+                        hour=fin.hour - fin.hour % HORAS_ENTRE_ACTUALIZACIONES)
+    while turno <= fin:
+        turno += timedelta(hours=HORAS_ENTRE_ACTUALIZACIONES)
+    return (turno + (fin - inicio)).astimezone().isoformat(timespec="seconds")
+
+
 def main():
     ahora = datetime.now().astimezone()
     limite = (ahora - timedelta(days=DIAS)).strftime("%Y-%m-%d")
@@ -234,8 +245,7 @@ def main():
 
     datos = {
         "actualizado": ahora.isoformat(timespec="seconds"),
-        "proxima": (ahora + timedelta(hours=HORAS_ENTRE_ACTUALIZACIONES)
-                    ).isoformat(timespec="seconds"),
+        "proxima": proxima_publicacion(ahora),
         "ubicacion": UBICACION, "dias": DIAS,
         "busquedas": BUSQUEDAS, "consultas": len(consultas),
         "busquedas_fallidas": fallos,

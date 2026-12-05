@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="900">
+<meta http-equiv="refresh" content="300">
 <meta name="robots" content="noindex, nofollow">
 <title>Ofertas laborales</title>
 <style>
@@ -63,6 +63,9 @@
   li.oferta.enviada .mandado { background: var(--alta-bg); color: var(--alta-ink); border-color: transparent; font-weight: 600; }
   .descartar { cursor: pointer; font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
   .descartar:hover { color: var(--ink); border-color: var(--muted); }
+  .reloj { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; text-align: center; }
+  .reloj span { display: block; color: var(--muted); font-size: 13px; }
+  .reloj b { display: block; font-size: 34px; font-variant-numeric: tabular-nums; color: var(--accent); }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -104,6 +107,11 @@
     <div><b id="n-nuevas">–</b><span>nuevas desde la última vez</span></div>
     <div><b id="t-actualizado">–</b><span>última actualización</span></div>
     <div><b id="t-proxima">–</b><span>próxima actualización</span></div>
+  </div>
+  <div class="reloj" role="timer">
+    <span>Próxima actualización en</span>
+    <b id="cuenta-regresiva">–</b>
+    <span id="reloj-nota">Hora estimada: puede demorarse unos minutos.</span>
   </div>
   <div class="aviso" id="aviso" hidden></div>
 
@@ -198,6 +206,18 @@ function descartar(o, si) {
 const guardadas = marcas => Object.values(marcas)
   .sort((a, b) => b.cuando.localeCompare(a.cuando))
   .map(m => ({ ...m.oferta, nueva: false }));
+
+function tictac() {
+  const falta = Math.floor((new Date(D.proxima) - Date.now()) / 1000);
+  const dos = n => String(n).padStart(2, "0");
+  if (falta > 0) {
+    $("cuenta-regresiva").textContent = dos(Math.floor(falta / 3600)) + ":" +
+      dos(Math.floor(falta / 60) % 60) + ":" + dos(falta % 60);
+  } else {
+    $("cuenta-regresiva").textContent = "En cualquier momento";
+    $("reloj-nota").textContent = "GitHub está buscando o viene atrasado. La página se recarga sola.";
+  }
+}
 
 function armarZonas() {
   let guardadas = null;
@@ -297,10 +317,12 @@ if (!D) {
       D.consultas + " búsquedas; la lista puede estar incompleta hasta la próxima actualización.";
   }
   $("pie").textContent = "Búsquedas: " + D.busquedas.join(", ") +
-    ". Esta página se recarga sola cada 15 minutos.";
+    ". Esta página se recarga sola cada 5 minutos.";
   leerMandadas();
   leerDescartadas();
   armarZonas();
+  tictac();
+  setInterval(tictac, 1000);
   addEventListener("storage", () => { leerMandadas(); leerDescartadas(); pintar(); });
   for (const id of ["q", "estado", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
   pintar();
