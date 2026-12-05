@@ -34,7 +34,7 @@ jobs:
           key: ofertas-${{ github.run_id }}
           restore-keys: ofertas-
       - name: Buscar en LinkedIn
-        run: python buscar_ofertas.py
+        run: python buscar_ofertas.py ${{ github.event_name == 'push' && '--solo-pagina' || '' }}
       - name: Guardar datos
         uses: actions/cache/save@v4
         with:

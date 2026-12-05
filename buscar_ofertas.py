@@ -174,6 +174,29 @@ def proxima_publicacion(inicio):
     return (turno + (fin - inicio)).astimezone().isoformat(timespec="seconds")
 
 
+def escribir_pagina(datos):
+    plantilla = (CARPETA / "plantilla.html").read_text("utf-8")
+    liviano = dict(datos, ofertas=[
+        {k: v for k, v in o.items() if k != "descripcion"} for o in datos["ofertas"]])
+    incrustado = json.dumps(liviano, ensure_ascii=False).replace("</", "<\\/")
+    ARCHIVO_HTML.write_text(plantilla.replace("/*__DATOS__*/null", incrustado), "utf-8")
+
+
+def solo_pagina():
+    """Rearma la pagina con los datos guardados, sin consultar LinkedIn.
+    Sirve para publicar cambios de diseno en un minuto."""
+    if not ARCHIVO_JSON.exists():
+        return main()
+    datos = json.loads(ARCHIVO_JSON.read_text("utf-8"))
+    datos["proxima"] = proxima_publicacion(
+        datetime.now(timezone.utc) - timedelta(minutes=20))
+    escribir_pagina(datos)
+    ARCHIVO_LOG.write_text("OK: pagina rearmada con %d ofertas guardadas\n"
+                           % len(datos["ofertas"]), "utf-8")
+    print(ARCHIVO_LOG.read_text("utf-8").strip())
+    return 0
+
+
 def main():
     ahora = datetime.now().astimezone()
     limite = (ahora - timedelta(days=DIAS)).strftime("%Y-%m-%d")
@@ -260,11 +283,7 @@ def main():
         "ofertas": ofertas,
     }
     ARCHIVO_JSON.write_text(json.dumps(datos, ensure_ascii=False, indent=1), "utf-8")
-    plantilla = (CARPETA / "plantilla.html").read_text("utf-8")
-    liviano = dict(datos, ofertas=[
-        {k: v for k, v in o.items() if k != "descripcion"} for o in ofertas])
-    incrustado = json.dumps(liviano, ensure_ascii=False).replace("</", "<\\/")
-    ARCHIVO_HTML.write_text(plantilla.replace("/*__DATOS__*/null", incrustado), "utf-8")
+    escribir_pagina(datos)
     ARCHIVO_LOG.write_text(
         "%s  OK: %d ofertas (%d encajan con el perfil), %d busquedas fallidas, "
         "%d avisos sin leer\n"
@@ -276,4 +295,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(solo_pagina() if "--solo-pagina" in sys.argv else main())
