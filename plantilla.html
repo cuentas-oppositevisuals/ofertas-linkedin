@@ -61,6 +61,8 @@
   .mandado { cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
   li.oferta.enviada { border-color: var(--alta-ink); }
   li.oferta.enviada .mandado { background: var(--alta-bg); color: var(--alta-ink); border-color: transparent; font-weight: 600; }
+  .descartar { cursor: pointer; font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .descartar:hover { color: var(--ink); border-color: var(--muted); }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -111,6 +113,7 @@
       <option value="todas">Mandadas y sin mandar</option>
       <option value="pendientes">Solo las que no mandé</option>
       <option value="mandadas">Mis mandadas</option>
+      <option value="descartadas">Descartadas</option>
     </select>
     <select id="nivel" aria-label="Encaje con el perfil">
       <option value="4">Encaje alto y medio</option>
@@ -179,6 +182,23 @@ function marcarMandada(o, si) {
   pintar();
 }
 
+// Descartadas: se ocultan de la lista y se pueden recuperar desde "Descartadas"
+let descartadas = {};
+function leerDescartadas() {
+  try { descartadas = JSON.parse(localStorage.getItem("descartadas")) || {}; } catch (e) {}
+}
+function descartar(o, si) {
+  leerDescartadas();
+  if (si) descartadas[o.id] = { oferta: o, cuando: new Date().toISOString() };
+  else delete descartadas[o.id];
+  try { localStorage.setItem("descartadas", JSON.stringify(descartadas)); }
+  catch (e) { alert("El navegador no dejó guardar el cambio."); }
+  pintar();
+}
+const guardadas = marcas => Object.values(marcas)
+  .sort((a, b) => b.cuando.localeCompare(a.cuando))
+  .map(m => ({ ...m.oferta, nueva: false }));
+
 function armarZonas() {
   let guardadas = null;
   try { guardadas = JSON.parse(localStorage.getItem("zonas")); } catch (e) {}
@@ -202,18 +222,20 @@ function pintar() {
   const min = +$("nivel").value;
   const soloNuevas = $("solo-nuevas").checked;
   const zonas = marcadas();
-  const base = D.ofertas.filter(o => o.puntos >= min && conInglesOk(o));
+  const vigentes = D.ofertas.filter(o => !descartadas[o.id]);
+  const base = vigentes.filter(o => o.puntos >= min && conInglesOk(o));
   for (const c of document.querySelectorAll("#zonas input"))
     c.parentNode.querySelector("small").textContent = base.filter(o => o.zona === c.value).length;
-  $("n-encajan").textContent = D.ofertas.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
+  $("n-encajan").textContent = vigentes.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
   const estado = $("estado").value;
   const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
   $("n-mandadas").textContent = Object.keys(mandadas).length;
   let xs;
   if (estado === "mandadas") {
     // Se muestran todas, sin importar zona, idioma ni antigüedad
-    xs = Object.values(mandadas).sort((a, b) => b.cuando.localeCompare(a.cuando))
-      .map(m => ({ ...m.oferta, nueva: false })).filter(coincide);
+    xs = guardadas(mandadas).filter(coincide);
+  } else if (estado === "descartadas") {
+    xs = guardadas(descartadas).filter(coincide);
   } else xs = base.filter(o =>
     zonas.includes(o.zona) && (!soloNuevas || o.nueva) &&
     (estado !== "pendientes" || !mandadas[o.id]) && coincide(o));
@@ -248,12 +270,16 @@ function pintar() {
       new Date(m.cuando).toLocaleDateString("es-AR", { day: "numeric", month: "short" }) : "Ya mandé"));
     if (m) li.classList.add("enviada");
     const acciones = el("div", "acciones");
-    acciones.append(btn, marca);
+    const quitar = el("button", "descartar", descartadas[o.id] ? "Recuperar" : "Descartar");
+    quitar.type = "button";
+    quitar.addEventListener("click", () => descartar(o, !descartadas[o.id]));
+    acciones.append(btn, marca, quitar);
     li.append(izq, acciones);
     lista.append(li);
   }
   $("vacio").hidden = xs.length > 0;
   $("cuenta").textContent = estado === "mandadas" ? xs.length + " ofertas mandadas"
+    : estado === "descartadas" ? xs.length + " ofertas descartadas"
     : xs.length + " de " + D.ofertas.length + " ofertas";
 }
 
@@ -273,8 +299,9 @@ if (!D) {
   $("pie").textContent = "Búsquedas: " + D.busquedas.join(", ") +
     ". Esta página se recarga sola cada 15 minutos.";
   leerMandadas();
+  leerDescartadas();
   armarZonas();
-  addEventListener("storage", () => { leerMandadas(); pintar(); });
+  addEventListener("storage", () => { leerMandadas(); leerDescartadas(); pintar(); });
   for (const id of ["q", "estado", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
   pintar();
 }
