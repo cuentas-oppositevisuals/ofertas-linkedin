@@ -78,6 +78,9 @@
   .desplegable .zona { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 11px 0; background: transparent; }
   .desplegable .zona small { margin-left: auto; }
   .desplegable .zona:has(input:checked) { border-color: var(--line); }
+  .sync input { width: 100%; margin-top: 10px; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+  .sync p { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+  .sync button { margin-top: 10px; margin-right: 8px; }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -127,6 +130,15 @@
     <span id="reloj-nota">Hora estimada: puede demorarse unos minutos.</span>
   </div>
   <div class="aviso" id="aviso" hidden></div>
+
+  <details class="stats sync" id="panel-sync">
+    <summary id="estado-sync">Sincronización: sin conectar</summary>
+    <p>Conectá cada teléfono una sola vez para que todos vean las mismas mandadas y descartadas.</p>
+    <input type="url" id="sync-url" placeholder="Dirección de la planilla (https://script.google.com/…)" aria-label="Dirección de la planilla">
+    <input type="password" id="sync-clave" placeholder="Clave" aria-label="Clave" autocomplete="off">
+    <button type="button" class="descartar" id="conectar">Conectar</button>
+    <button type="button" class="descartar" id="desconectar" hidden>Desconectar este teléfono</button>
+  </details>
 
   <details class="stats">
     <summary>Estadísticas y registro</summary>
@@ -205,11 +217,15 @@ function leerMandadas() {
 }
 function marcarMandada(o, si) {
   leerMandadas();
-  if (si) mandadas[o.id] = { oferta: o, cuando: new Date().toISOString() };
-  else delete mandadas[o.id];
+  leerQuitadas();
+  const ahora = new Date().toISOString();
+  if (si) { mandadas[o.id] = { oferta: o, cuando: ahora }; delete quitadas[o.id]; }
+  else { delete mandadas[o.id]; quitadas[o.id] = { oferta: o, cuando: ahora }; }
   try { localStorage.setItem("mandadas", JSON.stringify(mandadas)); }
   catch (e) { alert("El navegador no dejó guardar la marca."); }
+  guardarTodo();
   pintar();
+  sincronizar();
 }
 
 // Descartadas: se ocultan de la lista y se pueden recuperar desde "Descartadas"
@@ -220,11 +236,15 @@ function leerDescartadas() {
 function descartar(o, si) {
   leerDescartadas();
   if (si && mandadas[o.id]) return pintar();
-  if (si) descartadas[o.id] = { oferta: o, cuando: new Date().toISOString() };
-  else delete descartadas[o.id];
+  leerQuitadas();
+  const ahora = new Date().toISOString();
+  if (si) { descartadas[o.id] = { oferta: o, cuando: ahora }; delete quitadas[o.id]; }
+  else { delete descartadas[o.id]; quitadas[o.id] = { oferta: o, cuando: ahora }; }
   try { localStorage.setItem("descartadas", JSON.stringify(descartadas)); }
   catch (e) { alert("El navegador no dejó guardar el cambio."); }
+  guardarTodo();
   pintar();
+  sincronizar();
 }
 const guardadas = marcas => Object.values(marcas)
   .sort((a, b) => b.cuando.localeCompare(a.cuando))
@@ -307,6 +327,108 @@ function elegir(t) {
   pintar();
   // al ocultarse los filtros, que los botones sigan a la vista
   document.querySelector(".tabs").scrollIntoView({ block: "nearest" });
+}
+
+// ------------------------------------------------ sincronización con Google Sheets
+// Dirección del programa de la planilla; si está vacía, se pega en cada teléfono.
+const URL_PLANILLA = "";
+const CAMPOS = ["empresa", "ubicacion", "zona", "link", "puntos", "idioma"];
+let quitadas = {};     // marcas deshechas: hay que avisarle a los otros teléfonos
+function leerQuitadas() {
+  try { quitadas = JSON.parse(localStorage.getItem("quitadas")) || {}; } catch (e) {}
+}
+function guardarTodo() {
+  try {
+    localStorage.setItem("mandadas", JSON.stringify(mandadas));
+    localStorage.setItem("descartadas", JSON.stringify(descartadas));
+    localStorage.setItem("quitadas", JSON.stringify(quitadas));
+  } catch (e) {}
+}
+function registros() {
+  const todos = {};
+  for (const [estado, marcas] of [["pendiente", quitadas], ["mandada", mandadas], ["descartada", descartadas]])
+    for (const [id, m] of Object.entries(marcas)) {
+      const cambiado = Date.parse(m.cuando) || 0;
+      if (todos[id] && todos[id].cambiado > cambiado) continue;
+      const o = m.oferta, x = { id, estado, cambiado, puesto: o.titulo, publicada: o.fecha };
+      for (const c of CAMPOS) x[c] = o[c];
+      todos[id] = x;
+    }
+  return Object.values(todos);
+}
+function aplicar(lista) {
+  const locales = Object.fromEntries(registros().map(x => [x.id, x]));
+  for (const x of lista) {
+    const id = String(x.id);
+    if (!/^\d+$/.test(id) || (locales[id] && locales[id].cambiado > x.cambiado)) continue;
+    const oferta = { id, titulo: String(x.puesto), fecha: String(x.publicada) };
+    for (const c of CAMPOS) oferta[c] = x[c];
+    oferta.puntos = Number(x.puntos) || 0;
+    oferta.link = "https://www.linkedin.com/jobs/view/" + id;
+    delete mandadas[id]; delete descartadas[id]; delete quitadas[id];
+    const destino = x.estado === "mandada" ? mandadas
+      : x.estado === "descartada" ? descartadas : quitadas;
+    destino[id] = { oferta, cuando: new Date(x.cambiado).toISOString() };
+  }
+}
+function conexion() {
+  try {
+    const c = JSON.parse(localStorage.getItem("sync"));
+    if (c && c.clave) return { url: URL_PLANILLA || c.url, clave: c.clave };
+  } catch (e) {}
+  return null;
+}
+function mostrarEstado(texto) {
+  $("estado-sync").textContent = "Sincronización: " + texto;
+  $("desconectar").hidden = !conexion();
+}
+let enCurso = false, repetir = false;
+async function sincronizar() {
+  const c = conexion();
+  if (!c) return mostrarEstado("sin conectar");
+  if (enCurso) { repetir = true; return; }
+  enCurso = true;
+  try {
+    leerMandadas(); leerDescartadas(); leerQuitadas();
+    const r = await fetch(c.url, { method: "POST",
+      body: JSON.stringify({ clave: c.clave, cambios: registros() }) });
+    const d = await r.json();
+    if (d.ok) {
+      leerMandadas(); leerDescartadas(); leerQuitadas();
+      const antes = JSON.stringify([mandadas, descartadas]);
+      aplicar(d.marcas);
+      guardarTodo();
+      if (JSON.stringify([mandadas, descartadas]) !== antes) pintar();
+      mostrarEstado("al día (" + new Date().toLocaleTimeString("es-AR",
+        { hour: "2-digit", minute: "2-digit" }) + ")");
+    } else mostrarEstado(d.error === "clave" ? "la clave no es correcta"
+      : d.error === "sin-clave" ? "falta poner la clave en la planilla" : "error de la planilla");
+  } catch (e) {
+    mostrarEstado("sin conexión; las marcas quedan guardadas y se envían después");
+  } finally {
+    enCurso = false;
+    if (repetir) { repetir = false; sincronizar(); }
+  }
+}
+function prepararSync() {
+  $("sync-url").hidden = !!URL_PLANILLA;
+  $("conectar").addEventListener("click", () => {
+    const url = URL_PLANILLA || $("sync-url").value.trim(), clave = $("sync-clave").value.trim();
+    if (!url.startsWith("https://script.google.com/macros/s/") || !url.endsWith("/exec"))
+      return mostrarEstado("la dirección tiene que empezar con https://script.google.com/macros/s/ y terminar en /exec");
+    if (!clave) return mostrarEstado("falta la clave");
+    try { localStorage.setItem("sync", JSON.stringify({ url, clave })); } catch (e) {}
+    $("sync-clave").value = "";
+    mostrarEstado("conectando…");
+    sincronizar();
+  });
+  $("desconectar").addEventListener("click", () => {
+    try { localStorage.removeItem("sync"); } catch (e) {}
+    mostrarEstado("sin conectar");
+  });
+  addEventListener("visibilitychange", () => { if (!document.hidden) sincronizar(); });
+  setInterval(() => { if (!document.hidden) sincronizar(); }, 60000);
+  sincronizar();
 }
 
 function armarZonas() {
@@ -433,7 +555,9 @@ if (!D) {
     ". En cada actualización se hace la mitad, alternando. Esta página se recarga sola cada 5 minutos.";
   leerMandadas();
   leerDescartadas();
+  leerQuitadas();
   armarZonas();
+  prepararSync();
   tictac();
   // el desplegable de zonas se cierra al tocar afuera
   document.addEventListener("click", e => {
