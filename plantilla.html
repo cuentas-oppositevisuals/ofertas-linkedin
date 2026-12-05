@@ -67,6 +67,11 @@
   .stats th { color: var(--muted); font-weight: 400; font-size: 12px; }
   .stats th:first-child, .stats td:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; }
   .stats button { margin-top: 14px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; margin-bottom: 8px; }
+  .tabs button { cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 4px; }
+  .tabs button[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .tabs small { display: block; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -123,14 +128,14 @@
     <button type="button" class="descartar" id="bajar">Descargar registro (Excel)</button>
   </details>
 
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="pendientes">Por mandar<small></small></button>
+    <button type="button" role="tab" data-tab="mandadas">Mandadas<small></small></button>
+    <button type="button" role="tab" data-tab="descartadas">Descartadas<small></small></button>
+  </div>
+
   <div class="filtros">
     <input type="search" id="q" placeholder="Buscar por puesto, empresa o zona…" aria-label="Buscar">
-    <select id="estado" aria-label="Postulaciones">
-      <option value="todas">Mandadas y sin mandar</option>
-      <option value="pendientes">Solo las que no mandé</option>
-      <option value="mandadas">Mis mandadas</option>
-      <option value="descartadas">Descartadas</option>
-    </select>
     <select id="nivel" aria-label="Encaje con el perfil">
       <option value="4">Encaje alto y medio</option>
       <option value="9">Solo encaje alto</option>
@@ -205,6 +210,7 @@ function leerDescartadas() {
 }
 function descartar(o, si) {
   leerDescartadas();
+  if (si && mandadas[o.id]) return pintar();
   if (si) descartadas[o.id] = { oferta: o, cuando: new Date().toISOString() };
   else delete descartadas[o.id];
   try { localStorage.setItem("descartadas", JSON.stringify(descartadas)); }
@@ -283,6 +289,15 @@ function bajarRegistro() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// Pestañas: se recuerda la elegida aunque la página se recargue sola
+let pestana = "pendientes";
+try { pestana = sessionStorage.getItem("pestana") || pestana; } catch (e) {}
+function elegir(t) {
+  pestana = t;
+  try { sessionStorage.setItem("pestana", t); } catch (e) {}
+  pintar();
+}
+
 function armarZonas() {
   let guardadas = null;
   try { guardadas = JSON.parse(localStorage.getItem("zonas")); } catch (e) {}
@@ -311,7 +326,11 @@ function pintar() {
   for (const c of document.querySelectorAll("#zonas input"))
     c.parentNode.querySelector("small").textContent = base.filter(o => o.zona === c.value).length;
   $("n-encajan").textContent = vigentes.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
-  const estado = $("estado").value;
+  const estado = pestana;
+  // Los filtros de zona, encaje e idioma solo tienen sentido en "Por mandar"
+  for (const x of [$("nivel"), $("zonas"), $("solo-nuevas").parentNode, $("sin-ingles").parentNode])
+    x.hidden = estado !== "pendientes";
+  $("orden").hidden = estado !== "pendientes";
   const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
   $("n-mandadas").textContent = Object.keys(mandadas).length;
   $("n-descartadas").textContent = Object.keys(descartadas).length;
@@ -324,8 +343,8 @@ function pintar() {
     xs = guardadas(descartadas).filter(coincide);
   } else xs = base.filter(o =>
     zonas.includes(o.zona) && (!soloNuevas || o.nueva) &&
-    (estado !== "pendientes" || !mandadas[o.id]) && coincide(o));
-  if ($("orden").value === "puntos")
+    !mandadas[o.id] && coincide(o));
+  if (estado === "pendientes" && $("orden").value === "puntos")
     xs = xs.slice().sort((a, b) => b.puntos - a.puntos || b.fecha.localeCompare(a.fecha));
 
   const lista = $("lista");
@@ -359,10 +378,24 @@ function pintar() {
     const quitar = el("button", "descartar", descartadas[o.id] ? "Recuperar" : "Descartar");
     quitar.type = "button";
     quitar.addEventListener("click", () => descartar(o, !descartadas[o.id]));
-    acciones.append(btn, marca, quitar);
+    // Cada oferta está en una sola pestaña
+    acciones.append(btn);
+    if (!descartadas[o.id]) acciones.append(marca);
+    if (!mandadas[o.id]) acciones.append(quitar);
     li.append(izq, acciones);
     lista.append(li);
   }
+  const cantidad = {
+    pendientes: base.filter(o => zonas.includes(o.zona) && !mandadas[o.id]).length,
+    mandadas: Object.keys(mandadas).length,
+    descartadas: Object.keys(descartadas).length };
+  for (const b of document.querySelectorAll(".tabs button")) {
+    b.setAttribute("aria-selected", b.dataset.tab === estado);
+    b.querySelector("small").textContent = cantidad[b.dataset.tab];
+  }
+  $("vacio").textContent = estado === "mandadas" ? "Todavía no marcaste ninguna como mandada."
+    : estado === "descartadas" ? "No descartaste ninguna oferta."
+    : "No hay ofertas con estos filtros.";
   $("vacio").hidden = xs.length > 0;
   $("cuenta").textContent = estado === "mandadas" ? xs.length + " ofertas mandadas"
     : estado === "descartadas" ? xs.length + " ofertas descartadas"
@@ -388,10 +421,12 @@ if (!D) {
   leerDescartadas();
   armarZonas();
   tictac();
+  for (const b of document.querySelectorAll(".tabs button"))
+    b.addEventListener("click", () => elegir(b.dataset.tab));
   $("bajar").addEventListener("click", bajarRegistro);
   setInterval(tictac, 1000);
   addEventListener("storage", () => { leerMandadas(); leerDescartadas(); pintar(); });
-  for (const id of ["q", "estado", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
+  for (const id of ["q", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
   pintar();
 }
 </script>
