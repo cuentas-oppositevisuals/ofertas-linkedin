@@ -178,10 +178,12 @@ def main():
     ahora = datetime.now().astimezone()
     limite = (ahora - timedelta(days=DIAS)).strftime("%Y-%m-%d")
 
-    anteriores = {}
+    anteriores, grupo_previo = {}, None
     if ARCHIVO_JSON.exists():
         try:
-            for o in json.loads(ARCHIVO_JSON.read_text("utf-8"))["ofertas"]:
+            guardado = json.loads(ARCHIVO_JSON.read_text("utf-8"))
+            grupo_previo = guardado.get("grupo")
+            for o in guardado["ofertas"]:
                 anteriores[o["id"]] = o
         except Exception:
             pass
@@ -190,6 +192,12 @@ def main():
     encontradas, fallos = {}, 0
     consultas = [(b, UBICACION) for b in BUSQUEDAS] + \
         [(b, z) for z in ZONAS_BUSQUEDA for b in BUSQUEDAS_ZONA]
+    # Para que LinkedIn rechace menos, cada vuelta hace la mitad de las busquedas
+    # y la siguiente la otra mitad. Sin datos previos se hacen todas.
+    grupo = None
+    if anteriores:
+        grupo = 1 if grupo_previo == 0 else 0
+        consultas = consultas[grupo::2]
     for busqueda, lugar in consultas:
         for pag in range(PAGINAS_POR_BUSQUEDA):
             pagina = descargar({
@@ -247,7 +255,7 @@ def main():
         "actualizado": ahora.isoformat(timespec="seconds"),
         "proxima": proxima_publicacion(ahora),
         "ubicacion": UBICACION, "dias": DIAS,
-        "busquedas": BUSQUEDAS, "consultas": len(consultas),
+        "busquedas": BUSQUEDAS, "consultas": len(consultas), "grupo": grupo,
         "busquedas_fallidas": fallos,
         "ofertas": ofertas,
     }

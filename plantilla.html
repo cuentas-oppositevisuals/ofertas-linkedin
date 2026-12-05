@@ -317,7 +317,7 @@ if (!D) {
       D.consultas + " búsquedas; la lista puede estar incompleta hasta la próxima actualización.";
   }
   $("pie").textContent = "Búsquedas: " + D.busquedas.join(", ") +
-    ". Esta página se recarga sola cada 5 minutos.";
+    ". En cada actualización se hace la mitad, alternando. Esta página se recarga sola cada 5 minutos.";
   leerMandadas();
   leerDescartadas();
   armarZonas();
