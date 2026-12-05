@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="900">
+<meta name="robots" content="noindex, nofollow">
+<title>Ofertas laborales</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #1d2126; --muted: #68707a;
+    --line: #e2ded5; --accent: #0a66c2; --accent-ink: #ffffff;
+    --alta-bg: #dff3e6; --alta-ink: #136237;
+    --media-bg: #fdf0cf; --media-ink: #7a5600;
+    --otra-bg: #ebebeb; --otra-ink: #555b62;
+    --nueva: #c2410c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c; --card: #1e2227; --ink: #e9ecef; --muted: #98a1ab;
+      --line: #2e343b; --accent: #5aa9f0; --accent-ink: #0c1722;
+      --alta-bg: #173a27; --alta-ink: #8fdcaa;
+      --media-bg: #40330f; --media-ink: #f0cd72;
+      --otra-bg: #2c3036; --otra-ink: #a9b0b8;
+      --nueva: #fb923c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .estado {
+    display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 14px 16px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .estado div { min-width: 120px; }
+  .estado b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .estado span { color: var(--muted); font-size: 13px; }
+  .aviso {
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 16px;
+    background: var(--media-bg); color: var(--media-ink); font-size: 14px;
+  }
+  .filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  input[type=search], select {
+    font: inherit; color: var(--ink); background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  input[type=search] { flex: 1 1 240px; min-width: 0; }
+  label.chk { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 14px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  legend { color: var(--muted); font-size: 13px; padding: 0; margin-bottom: 6px; }
+  .zona { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: 99px; padding: 6px 12px; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+  .zona:has(input:checked) { border-color: var(--accent); }
+  .zona small { color: var(--muted); }
+  .acciones { display: flex; flex-direction: column; gap: 8px; align-items: stretch; text-align: center; }
+  .mandado { cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; white-space: nowrap; }
+  li.oferta.enviada { border-color: var(--alta-ink); }
+  li.oferta.enviada .mandado { background: var(--alta-bg); color: var(--alta-ink); border-color: transparent; font-weight: 600; }
+  .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.oferta {
+    display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 8px;
+  }
+  .titulo { font-weight: 600; font-size: 16px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+  .titulo:hover { color: var(--accent); text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 12px; }
+  .tag { padding: 2px 8px; border-radius: 99px; font-weight: 600; }
+  .alta { background: var(--alta-bg); color: var(--alta-ink); }
+  .media { background: var(--media-bg); color: var(--media-ink); }
+  .otra { background: var(--otra-bg); color: var(--otra-ink); }
+  .nueva { color: var(--nueva); border: 1px solid currentColor; }
+  .fecha { color: var(--muted); font-weight: 400; padding-left: 0; }
+  a.btn {
+    background: var(--accent); color: var(--accent-ink); text-decoration: none;
+    padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 14px; white-space: nowrap;
+  }
+  a.btn:hover { filter: brightness(1.1); }
+  .vacio { text-align: center; color: var(--muted); padding: 40px 0; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 28px; }
+  @media (max-width: 560px) {
+    li.oferta { grid-template-columns: 1fr; }
+    .acciones { justify-self: start; flex-direction: row; flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ofertas laborales en LinkedIn</h1>
+  <p class="sub" id="sub"></p>
+
+  <div class="estado">
+    <div><b id="n-encajan">–</b><span>encajan en tus zonas</span></div>
+    <div><b id="n-mandadas">–</b><span>ya mandaste</span></div>
+    <div><b id="n-nuevas">–</b><span>nuevas desde la última vez</span></div>
+    <div><b id="t-actualizado">–</b><span>última actualización</span></div>
+    <div><b id="t-proxima">–</b><span>próxima actualización</span></div>
+  </div>
+  <div class="aviso" id="aviso" hidden></div>
+
+  <div class="filtros">
+    <input type="search" id="q" placeholder="Buscar por puesto, empresa o zona…" aria-label="Buscar">
+    <select id="estado" aria-label="Postulaciones">
+      <option value="todas">Mandadas y sin mandar</option>
+      <option value="pendientes">Solo las que no mandé</option>
+      <option value="mandadas">Mis mandadas</option>
+    </select>
+    <select id="nivel" aria-label="Encaje con el perfil">
+      <option value="4">Encaje alto y medio</option>
+      <option value="9">Solo encaje alto</option>
+      <option value="0">Todas las ofertas</option>
+    </select>
+    <select id="orden" aria-label="Orden">
+      <option value="fecha">Más recientes primero</option>
+      <option value="puntos">Mejor encaje primero</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="solo-nuevas"> Solo nuevas</label>
+    <label class="chk"><input type="checkbox" id="sin-ingles" checked> Ocultar las que están en inglés o lo piden</label>
+  </div>
+
+  <fieldset id="zonas"><legend>Zonas (podés marcar varias)</legend></fieldset>
+
+  <p class="cuenta" id="cuenta"></p>
+  <ul id="lista"></ul>
+  <p class="vacio" id="vacio" hidden>No hay ofertas con estos filtros.</p>
+
+  <footer id="pie"></footer>
+</main>
+
+<script>
+const D = /*__DATOS__*/null;
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const hora = iso => new Date(iso).toLocaleString("es-AR",
+  { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function hace(fecha) {
+  if (!fecha) return "";
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const d = Math.round((hoy - new Date(fecha + "T00:00:00")) / 864e5);
+  return d <= 0 ? "Publicada hoy" : d === 1 ? "Publicada ayer" : "Publicada hace " + d + " días";
+}
+function nivel(p) {
+  return p >= 9 ? ["alta", "Encaje alto"] : p >= 4 ? ["media", "Encaje medio"] : ["otra", "Relacionada"];
+}
+function el(tag, cls, texto) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (texto != null) e.textContent = texto;
+  return e;
+}
+
+const ZONAS = [
+  ["retiro", "Retiro", true], ["caba", "Capital (sin barrio indicado)", true],
+  ["pilar", "Pilar", true], ["vlopez", "Vicente López", true],
+  ["sanisidro", "San Isidro", true], ["sinprecisar", "Buenos Aires y alrededores", false],
+  ["otra", "Otras zonas", false]];
+const conInglesOk = o => !$("sin-ingles").checked || (o.idioma !== "ingles" && o.idioma !== "pide");
+
+// Marcas "ya mandé": se guardan en este navegador, con los datos de la oferta,
+// para que sigan apareciendo aunque pasen las 2 semanas.
+let mandadas = {};
+function leerMandadas() {
+  try { mandadas = JSON.parse(localStorage.getItem("mandadas")) || {}; } catch (e) {}
+}
+function marcarMandada(o, si) {
+  leerMandadas();
+  if (si) mandadas[o.id] = { oferta: o, cuando: new Date().toISOString() };
+  else delete mandadas[o.id];
+  try { localStorage.setItem("mandadas", JSON.stringify(mandadas)); }
+  catch (e) { alert("El navegador no dejó guardar la marca."); }
+  pintar();
+}
+
+function armarZonas() {
+  let guardadas = null;
+  try { guardadas = JSON.parse(localStorage.getItem("zonas")); } catch (e) {}
+  for (const [clave, nombre, defecto] of ZONAS) {
+    const l = el("label", "zona");
+    const c = el("input");
+    c.type = "checkbox"; c.value = clave;
+    c.checked = guardadas ? guardadas.includes(clave) : defecto;
+    c.addEventListener("input", () => {
+      try { localStorage.setItem("zonas", JSON.stringify(marcadas())); } catch (e) {}
+      pintar();
+    });
+    l.append(c, el("span", "", nombre), el("small", "", ""));
+    $("zonas").append(l);
+  }
+}
+const marcadas = () => [...document.querySelectorAll("#zonas input:checked")].map(c => c.value);
+
+function pintar() {
+  const q = norm($("q").value.trim());
+  const min = +$("nivel").value;
+  const soloNuevas = $("solo-nuevas").checked;
+  const zonas = marcadas();
+  const base = D.ofertas.filter(o => o.puntos >= min && conInglesOk(o));
+  for (const c of document.querySelectorAll("#zonas input"))
+    c.parentNode.querySelector("small").textContent = base.filter(o => o.zona === c.value).length;
+  $("n-encajan").textContent = D.ofertas.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
+  const estado = $("estado").value;
+  const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
+  $("n-mandadas").textContent = Object.keys(mandadas).length;
+  let xs;
+  if (estado === "mandadas") {
+    // Se muestran todas, sin importar zona, idioma ni antigüedad
+    xs = Object.values(mandadas).sort((a, b) => b.cuando.localeCompare(a.cuando))
+      .map(m => ({ ...m.oferta, nueva: false })).filter(coincide);
+  } else xs = base.filter(o =>
+    zonas.includes(o.zona) && (!soloNuevas || o.nueva) &&
+    (estado !== "pendientes" || !mandadas[o.id]) && coincide(o));
+  if ($("orden").value === "puntos")
+    xs = xs.slice().sort((a, b) => b.puntos - a.puntos || b.fecha.localeCompare(a.fecha));
+
+  const lista = $("lista");
+  lista.textContent = "";
+  for (const o of xs) {
+    const li = el("li", "oferta");
+    const izq = el("div");
+    const a = el("a", "titulo", o.titulo);
+    a.href = o.link; a.target = "_blank"; a.rel = "noopener";
+    izq.append(a, el("div", "meta", [o.empresa, o.ubicacion].filter(Boolean).join(" · ")));
+    const tags = el("div", "tags");
+    const [cls, txt] = nivel(o.puntos);
+    tags.append(el("span", "tag " + cls, txt));
+    if (o.nueva) tags.append(el("span", "tag nueva", "Nueva"));
+    const aviso = { ingles: "En inglés", pide: "Pide inglés u otro idioma",
+      deseable: "Inglés deseable, no obligatorio", sinver: "Idioma sin verificar" }[o.idioma];
+    if (aviso) tags.append(el("span", "tag otra", aviso));
+    tags.append(el("span", "tag fecha", hace(o.fecha)));
+    izq.append(tags);
+    const btn = el("a", "btn", "Ver en LinkedIn");
+    btn.href = o.link; btn.target = "_blank"; btn.rel = "noopener";
+    const marca = el("label", "mandado");
+    const c = el("input");
+    c.type = "checkbox"; c.checked = !!mandadas[o.id];
+    c.addEventListener("change", () => marcarMandada(o, c.checked));
+    const m = mandadas[o.id];
+    marca.append(c, el("span", "", m ? "Mandado el " +
+      new Date(m.cuando).toLocaleDateString("es-AR", { day: "numeric", month: "short" }) : "Ya mandé"));
+    if (m) li.classList.add("enviada");
+    const acciones = el("div", "acciones");
+    acciones.append(btn, marca);
+    li.append(izq, acciones);
+    lista.append(li);
+  }
+  $("vacio").hidden = xs.length > 0;
+  $("cuenta").textContent = estado === "mandadas" ? xs.length + " ofertas mandadas"
+    : xs.length + " de " + D.ofertas.length + " ofertas";
+}
+
+if (!D) {
+  $("sub").textContent = "Todavía no hay datos. Volvé en unos minutos.";
+} else {
+  $("sub").textContent = D.ubicacion +
+    " · publicadas en los últimos " + D.dias + " días";
+  $("n-nuevas").textContent = D.ofertas.filter(o => o.nueva).length;
+  $("t-actualizado").textContent = hora(D.actualizado);
+  $("t-proxima").textContent = hora(D.proxima);
+  if (D.busquedas_fallidas) {
+    $("aviso").hidden = false;
+    $("aviso").textContent = "LinkedIn no respondió en " + D.busquedas_fallidas + " de " +
+      D.consultas + " búsquedas; la lista puede estar incompleta hasta la próxima actualización.";
+  }
+  $("pie").textContent = "Búsquedas: " + D.busquedas.join(", ") +
+    ". Esta página se recarga sola cada 15 minutos.";
+  leerMandadas();
+  armarZonas();
+  addEventListener("storage", () => { leerMandadas(); pintar(); });
+  for (const id of ["q", "estado", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
+  pintar();
+}
+</script>
+</body>
+</html>

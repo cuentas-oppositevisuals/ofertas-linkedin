@@ -1,0 +1,52 @@
+name: Actualizar ofertas
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: ofertas
+  cancel-in-progress: false
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    env:
+      TZ: America/Argentina/Buenos_Aires
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Recuperar datos anteriores
+        uses: actions/cache/restore@v4
+        with:
+          path: ofertas.json
+          key: ofertas-${{ github.run_id }}
+          restore-keys: ofertas-
+      - name: Buscar en LinkedIn
+        run: python buscar_ofertas.py
+      - name: Guardar datos
+        uses: actions/cache/save@v4
+        with:
+          path: ofertas.json
+          key: ofertas-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: mkdir sitio && cp ofertas.html sitio/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: publicar
+        uses: actions/deploy-pages@v4
+      - name: Mantener activa la programacion
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
