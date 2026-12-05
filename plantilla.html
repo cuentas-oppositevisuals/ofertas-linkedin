@@ -128,12 +128,6 @@
     <button type="button" class="descartar" id="bajar">Descargar registro (Excel)</button>
   </details>
 
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="pendientes">Por mandar<small></small></button>
-    <button type="button" role="tab" data-tab="mandadas">Mandadas<small></small></button>
-    <button type="button" role="tab" data-tab="descartadas">Descartadas<small></small></button>
-  </div>
-
   <div class="filtros">
     <input type="search" id="q" placeholder="Buscar por puesto, empresa o zona…" aria-label="Buscar">
     <select id="nivel" aria-label="Encaje con el perfil">
@@ -150,6 +144,12 @@
   </div>
 
   <fieldset id="zonas"><legend>Zonas (podés marcar varias)</legend></fieldset>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="pendientes">Por mandar<small></small></button>
+    <button type="button" role="tab" data-tab="mandadas">Mandadas<small></small></button>
+    <button type="button" role="tab" data-tab="descartadas">Descartadas<small></small></button>
+  </div>
 
   <p class="cuenta" id="cuenta"></p>
   <ul id="lista"></ul>
@@ -296,6 +296,8 @@ function elegir(t) {
   pestana = t;
   try { sessionStorage.setItem("pestana", t); } catch (e) {}
   pintar();
+  // al ocultarse los filtros, que los botones sigan a la vista
+  document.querySelector(".tabs").scrollIntoView({ block: "nearest" });
 }
 
 function armarZonas() {
