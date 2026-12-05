@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 // Programa de la planilla "Ofertas LinkedIn - Registro de postulaciones".
 // Se pega en la planilla: Extensiones > Apps Script.
 // La clave NO va acá: se escribe en la pestaña "Clave" de la planilla, celda B1
