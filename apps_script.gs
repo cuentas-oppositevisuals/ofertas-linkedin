@@ -1,8 +1,7 @@
 /** @OnlyCurrentDoc */
 // Programa de la planilla "Ofertas LinkedIn - Registro de postulaciones".
 // Se pega en la planilla: Extensiones > Apps Script.
-// La clave NO va acá: se escribe en la pestaña "Clave" de la planilla, celda B1
-// (12 caracteres o más).
+// Sin clave: cualquiera que conozca la dirección puede leer y cambiar las marcas.
 
 var COLUMNAS = ['id', 'estado', 'cambiado', 'fecha', 'puesto', 'empresa',
   'ubicacion', 'zona', 'link', 'publicada', 'puntos', 'idioma'];
@@ -11,21 +10,16 @@ var ESTADOS = ['mandada', 'descartada', 'pendiente'];
 function doPost(e) {
   var pedido;
   try { pedido = JSON.parse(e.postData.contents); } catch (x) { return responder({ error: 'pedido' }); }
-  var clave = leerClave();
-  if (clave.length < 12) return responder({ error: 'sin-clave' });
-  if (pedido.clave !== clave) {
-    Utilities.sleep(2000);               // frena a quien pruebe claves
-    return responder({ error: 'clave' });
-  }
   var candado = LockService.getScriptLock();
   candado.waitLock(20000);
   try {
     var hoja = obtenerHoja('Marcas');
     var marcas = leer(hoja);
     var cambio = false;
-    (pedido.cambios || []).forEach(function (m) {
+    [].concat(pedido.cambios || []).slice(0, 3000).forEach(function (m) {
       if (!m || !/^\d{1,20}$/.test(m.id) || ESTADOS.indexOf(m.estado) < 0) return;
       var anterior = marcas[m.id];
+      if (!anterior && Object.keys(marcas).length >= 5000) return;   // tope de filas
       if (!anterior || Number(m.cambiado) > anterior.cambiado) {
         marcas[m.id] = limpiar(m);
         cambio = true;
@@ -41,17 +35,6 @@ function doPost(e) {
   } finally {
     candado.releaseLock();
   }
-}
-
-function leerClave() {
-  var libro = SpreadsheetApp.getActiveSpreadsheet();
-  var hoja = libro.getSheetByName('Clave');
-  if (!hoja) {
-    obtenerHoja('Marcas');
-    hoja = libro.insertSheet('Clave');
-    hoja.getRange(1, 1, 1, 1).setValues([['Escribí la clave en B1 (12 caracteres o más):']]);
-  }
-  return String(hoja.getRange(1, 2, 1, 1).getValues()[0][0] || '').trim();
 }
 
 function responder(datos) {

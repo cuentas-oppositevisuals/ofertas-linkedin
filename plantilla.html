@@ -132,12 +132,9 @@
   <div class="aviso" id="aviso" hidden></div>
 
   <details class="stats sync" id="panel-sync">
-    <summary id="estado-sync">Sincronización: sin conectar</summary>
-    <p>Conectá cada teléfono una sola vez para que todos vean las mismas mandadas y descartadas.</p>
-    <input type="url" id="sync-url" placeholder="Dirección de la planilla (https://script.google.com/…)" aria-label="Dirección de la planilla">
-    <input type="password" id="sync-clave" placeholder="Clave" aria-label="Clave" autocomplete="off">
-    <button type="button" class="descartar" id="conectar">Conectar</button>
-    <button type="button" class="descartar" id="desconectar" hidden>Desconectar este teléfono</button>
+    <summary id="estado-sync">Sincronización: conectando…</summary>
+    <p>Las mandadas y descartadas se comparten solas entre todos los teléfonos.</p>
+    <button type="button" class="descartar" id="sincronizar-ya">Sincronizar ahora</button>
   </details>
 
   <details class="stats">
@@ -330,7 +327,7 @@ function elegir(t) {
 }
 
 // ------------------------------------------------ sincronización con Google Sheets
-// Dirección del programa de la planilla; si está vacía, se pega en cada teléfono.
+// Dirección del programa de la planilla.
 const URL_PLANILLA = "https://script.google.com/macros/s/AKfycbxqeQ1jMsuI0uYjqSWf9YdG8S4VRWQeFXAFklb1mSF0OdIG9yE0trOh5HgR_J5p5dzN/exec";
 const CAMPOS = ["empresa", "ubicacion", "zona", "link", "puntos", "idioma"];
 let quitadas = {};     // marcas deshechas: hay que avisarle a los otros teléfonos
@@ -371,27 +368,17 @@ function aplicar(lista) {
     destino[id] = { oferta, cuando: new Date(x.cambiado).toISOString() };
   }
 }
-function conexion() {
-  try {
-    const c = JSON.parse(localStorage.getItem("sync"));
-    if (c && c.clave) return { url: URL_PLANILLA || c.url, clave: c.clave };
-  } catch (e) {}
-  return null;
-}
 function mostrarEstado(texto) {
   $("estado-sync").textContent = "Sincronización: " + texto;
-  $("desconectar").hidden = !conexion();
 }
 let enCurso = false, repetir = false;
 async function sincronizar() {
-  const c = conexion();
-  if (!c) return mostrarEstado("sin conectar");
   if (enCurso) { repetir = true; return; }
   enCurso = true;
   try {
     leerMandadas(); leerDescartadas(); leerQuitadas();
-    const r = await fetch(c.url, { method: "POST",
-      body: JSON.stringify({ clave: c.clave, cambios: registros() }) });
+    const r = await fetch(URL_PLANILLA, { method: "POST",
+      body: JSON.stringify({ cambios: registros() }) });
     const d = await r.json();
     if (d.ok) {
       leerMandadas(); leerDescartadas(); leerQuitadas();
@@ -401,8 +388,7 @@ async function sincronizar() {
       if (JSON.stringify([mandadas, descartadas]) !== antes) pintar();
       mostrarEstado("al día (" + new Date().toLocaleTimeString("es-AR",
         { hour: "2-digit", minute: "2-digit" }) + ")");
-    } else mostrarEstado(d.error === "clave" ? "la clave no es correcta"
-      : d.error === "sin-clave" ? "falta la clave en la planilla (pestaña Clave, celda B1, 12 caracteres o más)" : "error de la planilla");
+    } else mostrarEstado("error de la planilla");
   } catch (e) {
     mostrarEstado("sin conexión; las marcas quedan guardadas y se envían después");
   } finally {
@@ -411,21 +397,7 @@ async function sincronizar() {
   }
 }
 function prepararSync() {
-  $("sync-url").hidden = !!URL_PLANILLA;
-  $("conectar").addEventListener("click", () => {
-    const url = URL_PLANILLA || $("sync-url").value.trim(), clave = $("sync-clave").value.trim();
-    if (!url.startsWith("https://script.google.com/macros/s/") || !url.endsWith("/exec"))
-      return mostrarEstado("la dirección tiene que empezar con https://script.google.com/macros/s/ y terminar en /exec");
-    if (!clave) return mostrarEstado("falta la clave");
-    try { localStorage.setItem("sync", JSON.stringify({ url, clave })); } catch (e) {}
-    $("sync-clave").value = "";
-    mostrarEstado("conectando…");
-    sincronizar();
-  });
-  $("desconectar").addEventListener("click", () => {
-    try { localStorage.removeItem("sync"); } catch (e) {}
-    mostrarEstado("sin conectar");
-  });
+  $("sincronizar-ya").addEventListener("click", sincronizar);
   addEventListener("visibilitychange", () => { if (!document.hidden) sincronizar(); });
   setInterval(() => { if (!document.hidden) sincronizar(); }, 60000);
   sincronizar();
