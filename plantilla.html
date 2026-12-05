@@ -59,6 +59,14 @@
   .reloj { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; text-align: center; }
   .reloj span { display: block; color: var(--muted); font-size: 13px; }
   .reloj b { display: block; font-size: 34px; font-variant-numeric: tabular-nums; color: var(--accent); }
+  details.stats { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  .stats summary { cursor: pointer; font-weight: 600; }
+  .stats h3 { font-size: 13px; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
+  .stats table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .stats th, .stats td { text-align: right; padding: 5px 0 5px 10px; border-bottom: 1px solid var(--line); }
+  .stats th { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .stats th:first-child, .stats td:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; }
+  .stats button { margin-top: 14px; }
   .cuenta { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li.oferta {
@@ -97,6 +105,7 @@
   <div class="estado">
     <div><b id="n-encajan">–</b><span>encajan en tus zonas</span></div>
     <div><b id="n-mandadas">–</b><span>ya mandaste</span></div>
+    <div><b id="n-descartadas">–</b><span>descartaste</span></div>
     <div><b id="n-nuevas">–</b><span>nuevas desde la última vez</span></div>
     <div><b id="t-actualizado">–</b><span>última actualización</span></div>
     <div><b id="t-proxima">–</b><span>próxima actualización</span></div>
@@ -107,6 +116,12 @@
     <span id="reloj-nota">Hora estimada: puede demorarse unos minutos.</span>
   </div>
   <div class="aviso" id="aviso" hidden></div>
+
+  <details class="stats">
+    <summary>Estadísticas y registro</summary>
+    <div id="tablas"></div>
+    <button type="button" class="descartar" id="bajar">Descargar registro (Excel)</button>
+  </details>
 
   <div class="filtros">
     <input type="search" id="q" placeholder="Buscar por puesto, empresa o zona…" aria-label="Buscar">
@@ -212,6 +227,62 @@ function tictac() {
   }
 }
 
+// Estadísticas: salen de las marcas guardadas en este dispositivo
+function tabla(titulo, cabecera, filas) {
+  const t = el("table"), tr = el("tr");
+  cabecera.forEach(c => tr.append(el("th", "", c)));
+  t.append(tr);
+  for (const f of filas) {
+    const x = el("tr");
+    f.forEach(c => x.append(el("td", "", String(c))));
+    t.append(x);
+  }
+  $("tablas").append(el("h3", "", titulo), t);
+}
+function estadisticas() {
+  const m = Object.values(mandadas), d = Object.values(descartadas);
+  const desde = dias => {
+    const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - dias + 1); return x;
+  };
+  const cuantas = (xs, dias) => xs.filter(i => new Date(i.cuando) >= desde(dias)).length;
+  $("tablas").textContent = "";
+  tabla("Resumen", ["Período", "Mandadas", "Descartadas"], [
+    ["Hoy", cuantas(m, 1), cuantas(d, 1)],
+    ["Últimos 7 días", cuantas(m, 7), cuantas(d, 7)],
+    ["Últimos 30 días", cuantas(m, 30), cuantas(d, 30)],
+    ["Total", m.length, d.length]]);
+  const en = (xs, z) => xs.filter(i => i.oferta.zona === z).length;
+  tabla("Por zona", ["Zona", "Mandadas", "Descartadas"],
+    ZONAS.filter(([z]) => en(m, z) + en(d, z)).map(([z, n]) => [n, en(m, z), en(d, z)]));
+  const top = clave => Object.entries(d.reduce((a, i) => {
+    const k = i.oferta[clave] || "Sin dato"; a[k] = (a[k] || 0) + 1; return a;
+  }, Object.create(null))).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (d.length) {
+    tabla("Puestos que más descartás", ["Puesto", "Veces"], top("titulo"));
+    tabla("Empresas que más descartás", ["Empresa", "Veces"], top("empresa"));
+  }
+}
+function bajarRegistro() {
+  const zona = Object.fromEntries(ZONAS.map(([z, n]) => [z, n]));
+  const celda = v => {
+    let t = String(v == null ? "" : v);
+    if ("=+-@".includes(t.charAt(0))) t = "'" + t;   // que Excel no lo tome como fórmula
+    return '"' + t.split('"').join('""') + '"';
+  };
+  const filas = [["Estado", "Fecha", "Puesto", "Empresa", "Ubicación", "Zona", "Link"]];
+  for (const [estado, marcas] of [["Mandada", mandadas], ["Descartada", descartadas]])
+    for (const i of Object.values(marcas))
+      filas.push([estado, new Date(i.cuando).toLocaleDateString("es-AR"), i.oferta.titulo,
+        i.oferta.empresa, i.oferta.ubicacion, zona[i.oferta.zona], i.oferta.link]);
+  const texto = String.fromCharCode(0xFEFF) +
+    filas.map(f => f.map(celda).join(";")).join(String.fromCharCode(13, 10));
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob([texto], { type: "text/csv;charset=utf-8" }));
+  a.download = "registro-ofertas.csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function armarZonas() {
   let guardadas = null;
   try { guardadas = JSON.parse(localStorage.getItem("zonas")); } catch (e) {}
@@ -243,6 +314,8 @@ function pintar() {
   const estado = $("estado").value;
   const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
   $("n-mandadas").textContent = Object.keys(mandadas).length;
+  $("n-descartadas").textContent = Object.keys(descartadas).length;
+  estadisticas();
   let xs;
   if (estado === "mandadas") {
     // Se muestran todas, sin importar zona, idioma ni antigüedad
@@ -315,6 +388,7 @@ if (!D) {
   leerDescartadas();
   armarZonas();
   tictac();
+  $("bajar").addEventListener("click", bajarRegistro);
   setInterval(tictac, 1000);
   addEventListener("storage", () => { leerMandadas(); leerDescartadas(); pintar(); });
   for (const id of ["q", "estado", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
