@@ -402,7 +402,7 @@ async function sincronizar() {
       mostrarEstado("al día (" + new Date().toLocaleTimeString("es-AR",
         { hour: "2-digit", minute: "2-digit" }) + ")");
     } else mostrarEstado(d.error === "clave" ? "la clave no es correcta"
-      : d.error === "sin-clave" ? "falta poner la clave en la planilla" : "error de la planilla");
+      : d.error === "sin-clave" ? "falta la clave en la planilla (pestaña Clave, celda B1, 12 caracteres o más)" : "error de la planilla");
   } catch (e) {
     mostrarEstado("sin conexión; las marcas quedan guardadas y se envían después");
   } finally {

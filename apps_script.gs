@@ -1,8 +1,7 @@
 // Programa de la planilla "Ofertas LinkedIn - Registro de postulaciones".
 // Se pega en la planilla: Extensiones > Apps Script.
-
-// 1) Reemplazá el texto entre comillas por una clave tuya, larga (12 letras o más).
-var CLAVE = 'CAMBIAR_ESTA_CLAVE';
+// La clave NO va acá: se escribe en la pestaña "Clave" de la planilla, celda B1
+// (12 caracteres o más).
 
 var COLUMNAS = ['id', 'estado', 'cambiado', 'fecha', 'puesto', 'empresa',
   'ubicacion', 'zona', 'link', 'publicada', 'puntos', 'idioma'];
@@ -11,8 +10,9 @@ var ESTADOS = ['mandada', 'descartada', 'pendiente'];
 function doPost(e) {
   var pedido;
   try { pedido = JSON.parse(e.postData.contents); } catch (x) { return responder({ error: 'pedido' }); }
-  if (CLAVE === 'CAMBIAR_ESTA_CLAVE' || CLAVE.length < 12) return responder({ error: 'sin-clave' });
-  if (pedido.clave !== CLAVE) {
+  var clave = leerClave();
+  if (clave.length < 12) return responder({ error: 'sin-clave' });
+  if (pedido.clave !== clave) {
     Utilities.sleep(2000);               // frena a quien pruebe claves
     return responder({ error: 'clave' });
   }
@@ -40,6 +40,17 @@ function doPost(e) {
   } finally {
     candado.releaseLock();
   }
+}
+
+function leerClave() {
+  var libro = SpreadsheetApp.getActiveSpreadsheet();
+  var hoja = libro.getSheetByName('Clave');
+  if (!hoja) {
+    obtenerHoja('Marcas');
+    hoja = libro.insertSheet('Clave');
+    hoja.getRange(1, 1, 1, 1).setValues([['Escribí la clave en B1 (12 caracteres o más):']]);
+  }
+  return String(hoja.getRange(1, 2, 1, 1).getValues()[0][0] || '').trim();
 }
 
 function responder(datos) {
