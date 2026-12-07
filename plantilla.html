@@ -247,15 +247,23 @@ const guardadas = marcas => Object.values(marcas)
   .sort((a, b) => b.cuando.localeCompare(a.cuando))
   .map(m => ({ ...m.oferta, nueva: false }));
 
+function duracion(seg) {
+  const h = Math.floor(seg / 3600), m = Math.floor(seg / 60) % 60;
+  return h ? h + " h " + (m ? m + " min" : "") : Math.max(m, 1) + " min";
+}
 function tictac() {
   const falta = Math.floor((new Date(D.proxima) - Date.now()) / 1000);
+  const hace = Math.floor((Date.now() - new Date(D.actualizado)) / 1000);
   const dos = n => String(n).padStart(2, "0");
   if (falta > 0) {
     $("cuenta-regresiva").textContent = dos(Math.floor(falta / 3600)) + ":" +
       dos(Math.floor(falta / 60) % 60) + ":" + dos(falta % 60);
+    $("reloj-nota").textContent = "Última actualización hace " + duracion(hace) +
+      ". Hora estimada: puede demorarse.";
   } else {
-    $("cuenta-regresiva").textContent = "En cualquier momento";
-    $("reloj-nota").textContent = "GitHub está buscando o viene atrasado. La página se recarga sola.";
+    $("cuenta-regresiva").textContent = "Atrasada";
+    $("reloj-nota").textContent = "La última búsqueda fue hace " + duracion(hace) +
+      ". GitHub no cumplió el horario; se actualiza apenas corra.";
   }
 }
 
