@@ -10,13 +10,13 @@ permissions:
   pages: write
   id-token: write
   actions: write
-concurrency:
-  group: ofertas
-  cancel-in-progress: false
 jobs:
   actualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    concurrency:
+      group: ofertas
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.publicar.outputs.page_url }}
@@ -50,3 +50,22 @@ jobs:
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/enable"
         env:
           GH_TOKEN: ${{ github.token }}
+  siguiente:
+    # GitHub casi no cumple los horarios programados, pero si respeta los
+    # lanzamientos manuales: cada corrida espera 2 h y lanza la siguiente.
+    needs: actualizar
+    if: ${{ always() && github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Esperar y lanzar la proxima
+        run: |
+          inicio=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          falta=$(( $(date -d "$inicio" +%s) + 7200 - $(date +%s) ))
+          if [ "$falta" -gt 0 ]; then echo "Espero $falta s"; sleep "$falta"; fi
+          # si hay otra cadena viva (mas vieja), esta se corta: queda una sola
+          otras=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/runs?per_page=50"             --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and .event != \"push\" and (.status==\"in_progress\" or .status==\"queued\" or .status==\"waiting\" or .status==\"pending\"))] | length")
+          if [ "$otras" -gt 0 ]; then echo "Hay otra cadena mas vieja; no lanzo"; exit 0; fi
+          gh workflow run actualizar.yml --ref main -R "$GITHUB_REPOSITORY"

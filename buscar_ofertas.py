@@ -163,15 +163,11 @@ def puntuar(titulo):
     return max((p for term, p in TERMINOS.items() if term in t), default=0)
 
 
-def proxima_publicacion(inicio):
-    """Hora estimada en que la web muestra datos nuevos: proximo horario
-    programado en GitHub (minuto 17 de las horas pares UTC) mas lo que tardo esta vez."""
-    fin = datetime.now(timezone.utc)
-    turno = fin.replace(minute=17, second=0, microsecond=0,
-                        hour=fin.hour - fin.hour % HORAS_ENTRE_ACTUALIZACIONES)
-    while turno <= fin:
-        turno += timedelta(hours=HORAS_ENTRE_ACTUALIZACIONES)
-    return (turno + (fin - inicio)).astimezone().isoformat(timespec="seconds")
+def proxima_publicacion(inicio=None):
+    """Hora estimada de la proxima publicacion: cada corrida lanza la siguiente
+    a las HORAS_ENTRE_ACTUALIZACIONES de haber empezado, y tarda lo mismo en publicar."""
+    return (datetime.now(timezone.utc) + timedelta(hours=HORAS_ENTRE_ACTUALIZACIONES)
+            ).astimezone().isoformat(timespec="seconds")
 
 
 def escribir_pagina(datos):
@@ -188,8 +184,12 @@ def solo_pagina():
     if not ARCHIVO_JSON.exists():
         return main()
     datos = json.loads(ARCHIVO_JSON.read_text("utf-8"))
-    datos["proxima"] = proxima_publicacion(
-        datetime.now(timezone.utc) - timedelta(minutes=20))
+    try:
+        sigue = datetime.fromisoformat(datos["proxima"]) > datetime.now(timezone.utc)
+    except (KeyError, ValueError):
+        sigue = False
+    if not sigue:
+        datos["proxima"] = proxima_publicacion()
     escribir_pagina(datos)
     ARCHIVO_LOG.write_text("OK: pagina rearmada con %d ofertas guardadas\n"
                            % len(datos["ofertas"]), "utf-8")
