@@ -65,7 +65,9 @@ jobs:
           inicio=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
           falta=$(( $(date -d "$inicio" +%s) + 7200 - $(date +%s) ))
           if [ "$falta" -gt 0 ]; then echo "Espero $falta s"; sleep "$falta"; fi
-          # si hay otra cadena viva (mas vieja), esta se corta: queda una sola
-          otras=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/runs?per_page=50"             --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID and .event != \"push\" and (.status==\"in_progress\" or .status==\"queued\" or .status==\"waiting\" or .status==\"pending\"))] | length")
-          if [ "$otras" -gt 0 ]; then echo "Hay otra cadena mas vieja; no lanzo"; exit 0; fi
+          # si otra cadena ya lanzo una corrida despues de que empece la mia, no lanzo otra
+          otras=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/runs?per_page=50" \
+            --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .event != \"push\" and .created_at > \"$inicio\")] | length")
+          echo "Corridas lanzadas por otras cadenas desde que empece: $otras"
+          if [ "$otras" != "0" ]; then echo "Ya hay otra cadena; no lanzo"; exit 0; fi
           gh workflow run actualizar.yml --ref main -R "$GITHUB_REPOSITORY"
