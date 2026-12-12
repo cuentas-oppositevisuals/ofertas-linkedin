@@ -21,6 +21,9 @@ LOCALIDADES = {
 def zona(titulo, ubicacion, descripcion=""):
     partes = [p.strip() for p in normalizar(ubicacion).split(",")]
     lugar = partes[0].replace("partido de ", "")
+    # Otros portales indican el barrio y "Capital Federal" ("Balvanera, Capital Federal")
+    if "capital federal" in partes or (lugar == "retiro" and len(partes) == 1):
+        return "retiro" if lugar == "retiro" else "caba"
     for clave, nombres in LOCALIDADES.items():
         if lugar in nombres:
             return clave

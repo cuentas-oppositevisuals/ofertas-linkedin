@@ -15,6 +15,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import portales
 from filtros import idioma, normalizar, zona
 
 CARPETA = Path(__file__).resolve().parent
@@ -49,6 +50,9 @@ BUSQUEDAS_ZONA = ["administrativa", "recepcionista", "asistente", "secretaria"]
 
 # Lectura de avisos completos (para detectar si piden ingles)
 SEGUNDOS_MAX_DETALLE = 600
+SEGUNDOS_MAX_PORTALES = 240
+ORDEN_PORTALES = {"LinkedIn": 0, "Computrabajo": 1, "Talent.com": 2}
+EMPRESAS_GENERICAS = ["importanteempresa", "confidencial", "reservado"]
 URL_DETALLE = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/"
 
 # Palabras en el titulo -> puntos. Coincidencia alta = puestos buscados.
@@ -117,6 +121,7 @@ def extraer(pagina):
             "ubicacion": limpiar(m_ubi.group(1)) if m_ubi else "",
             "fecha": m_fec.group(1) if m_fec else "",
             "link": "https://www.linkedin.com/jobs/view/" + m_id.group(1),
+            "portal": "LinkedIn",
         })
     return ofertas
 
@@ -139,11 +144,13 @@ def leer_aviso(id_):
 
 
 def completar_avisos(ofertas):
-    """Lee los avisos que faltan, primero los de mejor encaje, sin saturar LinkedIn."""
+    """Lee los avisos que faltan, primero los de mejor encaje, sin saturar al portal."""
     inicio, rechazos = time.time(), 0
     faltan = sorted((o for o in ofertas if not o.get("descripcion")),
                     key=lambda o: (o["puntos"], o["fecha"]), reverse=True)
     for o in faltan:
+        if o.get("portal", "LinkedIn") != "LinkedIn":
+            continue
         if time.time() - inicio > SEGUNDOS_MAX_DETALLE or rechazos >= 6:
             break
         texto = leer_aviso(o["id"])
@@ -154,6 +161,48 @@ def completar_avisos(ofertas):
         rechazos = 0
         o["descripcion"] = texto
         time.sleep(2.5)
+    # Computrabajo: avisos de a uno, con tope de tiempo
+    inicio = time.time()
+    for o in faltan:
+        if o.get("portal") != "Computrabajo" or o.get("descripcion"):
+            continue
+        if time.time() - inicio > SEGUNDOS_MAX_PORTALES:
+            break
+        texto = portales.leer_computrabajo(o["link"])
+        if texto:
+            o["descripcion"] = texto
+        time.sleep(1.2)
+
+
+def clave_repetida(o):
+    """Misma oferta publicada en varios portales: mismo puesto y misma empresa."""
+    empresa = re.sub(r"[^a-z0-9]", "", normalizar(o["empresa"]))
+    if len(empresa) < 3 or any(g in empresa for g in EMPRESAS_GENERICAS):
+        return None
+    return re.sub(r"[^a-z0-9]", "", normalizar(o["titulo"])) + "|" + empresa
+
+
+def quitar_repetidas(ofertas):
+    """Deja una sola copia de cada oferta (LinkedIn primero) y anota en que otros portales esta."""
+    ordenadas = sorted(ofertas, key=lambda o: ORDEN_PORTALES.get(o.get("portal", "LinkedIn"), 9))
+    vistas, resultado = {}, []
+    for o in ordenadas:
+        clave = clave_repetida(o)
+        base = vistas.get(clave) if clave else None
+        if base is None:
+            if clave:
+                vistas[clave] = o
+            resultado.append(o)
+            continue
+        otros = base.setdefault("tambien", [])
+        if o.get("portal") != base.get("portal") and not any(t["portal"] == o["portal"] for t in otros):
+            otros.append({"portal": o["portal"], "link": o["link"]})
+        for t in o.get("tambien", []):
+            if t["portal"] != base.get("portal") and not any(x["portal"] == t["portal"] for x in otros):
+                otros.append(t)
+        if o["fecha"] > base["fecha"]:
+            base["fecha"] = o["fecha"]
+    return resultado
 
 
 def puntuar(titulo):
@@ -243,10 +292,29 @@ def main():
                     o["busquedas"].append(busqueda)
             time.sleep(1.5)
 
-    # Si LinkedIn fallo en todo, no pisar los datos buenos que ya habia
+    # Otros portales (cada uno puede fallar sin afectar al resto)
+    hoy = datetime.now()
+    por_portal, fallos_portales = {}, {}
+    for nombre, buscar in (("Computrabajo", portales.buscar_computrabajo),
+                           ("Talent.com", portales.buscar_talent)):
+        try:
+            nuevas, f = buscar(hoy)
+        except Exception as e:
+            print("Portal %s: error %s" % (nombre, e))
+            nuevas, f = [], 1
+        por_portal[nombre] = len(nuevas)
+        if f:
+            fallos_portales[nombre] = f
+        for o in nuevas:
+            if not o["fecha"] or o["fecha"] < limite:
+                continue
+            o["busquedas"] = []
+            encontradas.setdefault(o["id"], o)
+
+    # Si no se pudo leer nada, no pisar los datos buenos que ya habia
     if not encontradas:
         ARCHIVO_LOG.write_text(
-            "%s  ERROR: LinkedIn no respondio; no se actualiza la pagina\n"
+            "%s  ERROR: los portales no respondieron; no se actualiza la pagina\n"
             % ahora.isoformat(timespec="seconds"), "utf-8")
         print(ARCHIVO_LOG.read_text("utf-8").strip())
         return 1
@@ -267,6 +335,9 @@ def main():
         if previa and previa.get("descripcion"):
             o["descripcion"] = previa["descripcion"]
         ofertas.append(o)
+    for o in ofertas:
+        o.setdefault("portal", "LinkedIn")
+    ofertas = quitar_repetidas(ofertas)
     completar_avisos(ofertas)
     for o in ofertas:
         texto = o.get("descripcion", "")
@@ -280,16 +351,18 @@ def main():
         "ubicacion": UBICACION, "dias": DIAS,
         "busquedas": BUSQUEDAS, "consultas": len(consultas), "grupo": grupo,
         "busquedas_fallidas": fallos,
+        "portales": por_portal, "portales_fallidos": fallos_portales,
         "ofertas": ofertas,
     }
     ARCHIVO_JSON.write_text(json.dumps(datos, ensure_ascii=False, indent=1), "utf-8")
     escribir_pagina(datos)
     ARCHIVO_LOG.write_text(
         "%s  OK: %d ofertas (%d encajan con el perfil), %d busquedas fallidas, "
-        "%d avisos sin leer\n"
+        "%d avisos sin leer; portales %s, fallidos %s\n"
         % (datos["actualizado"], len(ofertas),
            sum(1 for o in ofertas if o["puntos"] > 0), fallos,
-           sum(1 for o in ofertas if o["idioma"] == "sinver")), "utf-8")
+           sum(1 for o in ofertas if o["idioma"] == "sinver"),
+           por_portal, fallos_portales or "ninguno"), "utf-8")
     print(ARCHIVO_LOG.read_text("utf-8").strip())
     return 0
 

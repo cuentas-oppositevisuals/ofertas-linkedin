@@ -113,7 +113,7 @@
 </head>
 <body>
 <main>
-  <h1>Ofertas laborales en LinkedIn</h1>
+  <h1>Ofertas laborales</h1>
   <p class="sub" id="sub"></p>
 
   <div class="estado">
@@ -154,6 +154,7 @@
       <option value="fecha">Más recientes primero</option>
       <option value="puntos">Mejor encaje primero</option>
     </select>
+    <select id="portal" aria-label="Portal"></select>
     <label class="chk"><input type="checkbox" id="solo-nuevas"> Solo nuevas</label>
     <label class="chk"><input type="checkbox" id="sin-ingles" checked> Ocultar las que están en inglés o lo piden</label>
   </div>
@@ -369,7 +370,10 @@ function aplicar(lista) {
     const oferta = { id, titulo: String(x.puesto), fecha: String(x.publicada) };
     for (const c of CAMPOS) oferta[c] = x[c];
     oferta.puntos = Number(x.puntos) || 0;
-    oferta.link = "https://www.linkedin.com/jobs/view/" + id;
+    const conocida = D.ofertas.find(o => String(o.id) === id);
+    oferta.link = conocida ? conocida.link
+      : /^https:\/\//.test(x.link || "") && !/linkedin\.com\/jobs\/view\/\d+$/.test(x.link) ? x.link
+      : "https://www.linkedin.com/jobs/view/" + id;
     delete mandadas[id]; delete descartadas[id]; delete quitadas[id];
     const destino = x.estado === "mandada" ? mandadas
       : x.estado === "descartada" ? descartadas : quitadas;
@@ -429,6 +433,18 @@ function armarZonas() {
 }
 const marcadas = () => [...document.querySelectorAll("#zonas input:checked")].map(c => c.value);
 
+function portalDe(o) {
+  if (o.portal) return o.portal;
+  const l = o.link || "";
+  return l.includes("computrabajo") ? "Computrabajo" : l.includes("talent.com") ? "Talent.com" : "LinkedIn";
+}
+function armarPortales() {
+  const n = {};
+  for (const o of D.ofertas) n[portalDe(o)] = (n[portalDe(o)] || 0) + 1;
+  const sel = $("portal");
+  sel.append(new Option("Todos los portales", ""));
+  for (const p of Object.keys(n)) sel.append(new Option(p + " (" + n[p] + ")", p));
+}
 function pintar() {
   const q = norm($("q").value.trim());
   const min = +$("nivel").value;
@@ -444,7 +460,7 @@ function pintar() {
   $("n-encajan").textContent = vigentes.filter(o => o.puntos >= 4 && conInglesOk(o) && zonas.includes(o.zona)).length;
   const estado = pestana;
   // Los filtros de zona, encaje e idioma solo tienen sentido en "Por mandar"
-  for (const x of [$("nivel"), $("menu-zonas"), $("solo-nuevas").parentNode, $("sin-ingles").parentNode])
+  for (const x of [$("nivel"), $("portal"), $("menu-zonas"), $("solo-nuevas").parentNode, $("sin-ingles").parentNode])
     x.hidden = estado !== "pendientes";
   $("orden").hidden = estado !== "pendientes";
   const coincide = o => !q || norm(o.titulo + " " + o.empresa + " " + o.ubicacion).includes(q);
@@ -459,7 +475,7 @@ function pintar() {
     xs = guardadas(descartadas).filter(coincide);
   } else xs = base.filter(o =>
     zonas.includes(o.zona) && (!soloNuevas || o.nueva) &&
-    !mandadas[o.id] && coincide(o));
+    !mandadas[o.id] && coincide(o) && (!$("portal").value || portalDe(o) === $("portal").value));
   if (estado === "pendientes" && $("orden").value === "puntos")
     xs = xs.slice().sort((a, b) => b.puntos - a.puntos || b.fecha.localeCompare(a.fecha));
 
@@ -480,8 +496,14 @@ function pintar() {
     if (aviso) tags.append(el("span", "tag otra", aviso));
     tags.append(el("span", "tag fecha", hace(o.fecha)));
     izq.append(tags);
-    const btn = el("a", "btn", "Ver en LinkedIn");
+    const btn = el("a", "btn", "Ver en " + portalDe(o));
     btn.href = o.link; btn.target = "_blank"; btn.rel = "noopener";
+    tags.append(el("span", "tag otra", portalDe(o)));
+    for (const t of o.tambien || []) {
+      const otro = el("a", "tag otra", "También en " + t.portal);
+      otro.href = t.link; otro.target = "_blank"; otro.rel = "noopener";
+      tags.append(otro);
+    }
     const marca = el("label", "mandado");
     const c = el("input");
     c.type = "checkbox"; c.checked = !!mandadas[o.id];
@@ -531,11 +553,18 @@ if (!D) {
     $("aviso").textContent = "LinkedIn no respondió en " + D.busquedas_fallidas + " de " +
       D.consultas + " búsquedas; la lista puede estar incompleta hasta la próxima actualización.";
   }
-  $("pie").textContent = "Búsquedas: " + D.busquedas.join(", ") +
+  const caidos = Object.keys(D.portales_fallidos || {});
+  if (caidos.length) {
+    $("aviso").hidden = false;
+    $("aviso").textContent = ($("aviso").textContent ? $("aviso").textContent + " " : "") +
+      "No se pudo leer del todo: " + caidos.join(", ") + ".";
+  }
+  $("pie").textContent = "Portales: LinkedIn, Computrabajo y Talent.com; si una oferta está en varios, se muestra una sola. Búsquedas en LinkedIn: " + D.busquedas.join(", ") +
     ". En cada actualización se hace la mitad, alternando. Esta página se recarga sola cada 5 minutos.";
   leerMandadas();
   leerDescartadas();
   leerQuitadas();
+  armarPortales();
   armarZonas();
   prepararSync();
   tictac();
@@ -548,7 +577,7 @@ if (!D) {
   $("bajar").addEventListener("click", bajarRegistro);
   setInterval(tictac, 1000);
   addEventListener("storage", () => { leerMandadas(); leerDescartadas(); pintar(); });
-  for (const id of ["q", "nivel", "orden", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
+  for (const id of ["q", "nivel", "orden", "portal", "solo-nuevas", "sin-ingles"]) $(id).addEventListener("input", pintar);
   pintar();
 }
 </script>
