@@ -13,13 +13,16 @@ permissions:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
+    # una falla suelta no marca la corrida como fallida (no llega correo);
+    # si se repite, la web muestra "Atrasada"
+    continue-on-error: true
     timeout-minutes: 55
     concurrency:
       group: ofertas
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: ${{ steps.publicar.outputs.page_url }}
+      url: ${{ steps.publicar.outputs.page_url || steps.reintento.outputs.page_url }}
     env:
       TZ: America/Argentina/Buenos_Aires
     steps:
@@ -46,6 +49,13 @@ jobs:
           path: sitio
       - id: publicar
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # a veces GitHub no encuentra el archivo recien subido: esperar y reintentar
+      - if: steps.publicar.outcome == 'failure'
+        run: sleep 120
+      - id: reintento
+        if: steps.publicar.outcome == 'failure'
+        uses: actions/deploy-pages@v4
       - name: Mantener activa la programacion
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/actualizar.yml/enable"
         env:
@@ -55,6 +65,7 @@ jobs:
     # lanzamientos manuales: cada corrida espera 2 h y lanza la siguiente.
     needs: actualizar
     if: ${{ always() && github.event_name != 'push' }}
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
